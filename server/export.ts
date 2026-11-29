@@ -247,9 +247,13 @@ async function renderExportAttempt(
     o = exportSchema.parse(options);
   const times = o.format === "png"
     ? [o.time]
+    : tuning.sampleTimes
+      ? tuning.sampleTimes
     : o.format === "sequence" && tuning.sequenceTimes
       ? tuning.sequenceTimes
       : frameTimes(o);
+  if (!times.length || times.some((time) => !Number.isFinite(time) || time < 0))
+    throw Error("Invalid diagnostic frame timestamps");
   const plannedWorkers = Math.min(
     times.length,
     renderWorkerCount(p, o, tuning),
@@ -283,6 +287,7 @@ async function renderExportAttempt(
     crypto.randomUUID() +
     (sequence ? "" : "." + o.format);
   let browser: Browser | undefined;
+  const extraBrowsers: Browser[] = [];
   let raw: Awaited<ReturnType<typeof rawCanvasTransport>> | undefined;
   let encoder: ReturnType<typeof spawn> | undefined;
   let logs = "";
@@ -297,6 +302,7 @@ async function renderExportAttempt(
   const abort = () => {
     encoder?.kill();
     void browser?.close();
+    for (const extra of extraBrowsers) void extra.close();
   };
   signal.addEventListener("abort", abort, { once: true });
   try {
@@ -326,8 +332,7 @@ async function renderExportAttempt(
       total: times.length,
       destination,
     });
-    try {
-      browser = await chromium.launch({
+    const launchBrowser = () => chromium.launch({
         headless: true,
         ...(executablePath ? { executablePath } : {}),
         args: [
@@ -343,6 +348,12 @@ async function renderExportAttempt(
               : []),
         ],
       });
+    const browserProcesses = Number.isFinite(tuning.browserProcesses)
+      ? Math.min(plannedWorkers, Math.max(1, Math.floor(tuning.browserProcesses!)))
+      : 1;
+    metrics.browserProcesses = browserProcesses;
+    try {
+      browser = await launchBrowser();
     } catch (error) {
       if (
         /executable.*(doesn't exist|does not exist)/i.test(
@@ -354,15 +365,6 @@ async function renderExportAttempt(
         );
       throw error;
     }
-    const context = await browser.newContext({
-      // Scene code may fit itself using innerWidth/innerHeight. Lay it out at
-      // its authored size, then apply the export transform exactly once.
-      viewport: { width: p.settings.width, height: p.settings.height },
-      deviceScaleFactor: 1,
-      acceptDownloads: false,
-      serviceWorkers: "block",
-      ignoreHTTPSErrors: !!raw,
-    });
     metrics.browser = browser.version();
     try {
       const infoSession = await browser.newBrowserCDPSession();
@@ -382,12 +384,16 @@ async function renderExportAttempt(
     const completedCacheEnabled =
       (tuning.cacheWholeExport ?? true) &&
       !!cacheDirectory &&
+      !tuning.sampleTimes &&
       !p.settings.network &&
       p.settings.timing === "seek" &&
       ["mp4", "mkv", "webm"].includes(o.format);
     const cacheEnvironment =
       (tuning.cacheFrames ?? o.reuseFrames) || completedCacheEnabled
-        ? await renderEnvironment(metrics.browser, metrics.gpu!, ffmpeg)
+        ? (await renderEnvironment(metrics.browser, metrics.gpu!, ffmpeg)) +
+          (metrics.browserProcesses! > 1
+            ? `|browserProcesses=${metrics.browserProcesses}`
+            : "")
         : "";
     if (completedCacheEnabled && cacheDirectory) {
       try {
@@ -434,15 +440,26 @@ async function renderExportAttempt(
         completedCache = undefined;
       }
     }
+    for (let index = 1; index < browserProcesses; index++)
+      extraBrowsers.push(await launchBrowser());
+    const contexts = await Promise.all([browser, ...extraBrowsers].map((instance) => instance.newContext({
+      // Scene code may fit itself using innerWidth/innerHeight. Lay it out at
+      // its authored size, then apply the export transform exactly once.
+      viewport: { width: p.settings.width, height: p.settings.height },
+      deviceScaleFactor: 1,
+      acceptDownloads: false,
+      serviceWorkers: "block",
+      ignoreHTTPSErrors: !!raw,
+    })));
     if (!raw)
-      await context.route("**/*", (route) => {
+      await Promise.all(contexts.map((context) => context.route("**/*", (route) => {
         const u = route.request().url();
         return u.startsWith("data:") ||
           u.startsWith("about:") ||
           (p.settings.network && /^https?:/.test(u))
           ? route.continue()
           : route.abort();
-      });
+      })));
     let workers = plannedWorkers;
     metrics.workers = workers;
     progress({
@@ -454,7 +471,8 @@ async function renderExportAttempt(
       total: times.length,
       destination,
     });
-    const preparePage = async () => {
+    const preparePage = async (index: number) => {
+      const context = contexts[index % contexts.length];
       const page = await context.newPage();
       const session = await context.newCDPSession(page);
       if (raw) {
@@ -503,14 +521,17 @@ async function renderExportAttempt(
               : Math.min(scaleX, scaleY),
         sy = o.fit === "stretch" ? scaleY : sx;
       await page.evaluate(
-        ({ width, height, sx, sy, ow, oh }) => {
+        ({ width, height, sx, sy, ow, oh, skipIdentityTransform }) => {
           const body = document.body;
-          Object.assign(body.style, {
-            width: width + "px",
-            height: height + "px",
-            transformOrigin: "0 0",
-            transform: `translate(${(ow - width * sx) / 2}px,${(oh - height * sy) / 2}px) scale(${sx},${sy})`,
-          });
+          body.style.width = width + "px";
+          body.style.height = height + "px";
+          if (skipIdentityTransform && sx === 1 && sy === 1 && ow === width && oh === height) {
+            body.style.transformOrigin = "";
+            body.style.transform = "";
+          } else {
+            body.style.transformOrigin = "0 0";
+            body.style.transform = `translate(${(ow - width * sx) / 2}px,${(oh - height * sy) / 2}px) scale(${sx},${sy})`;
+          }
         },
         {
           width: p.settings.width,
@@ -519,6 +540,7 @@ async function renderExportAttempt(
           sy,
           ow: o.width,
           oh: o.height,
+          skipIdentityTransform: tuning.skipIdentityTransform === true,
         },
       );
       if (o.transparent)
@@ -537,11 +559,12 @@ async function renderExportAttempt(
       };
     };
     const renderers = await Promise.all(
-      Array.from({ length: workers }, preparePage),
+      Array.from({ length: workers }, (_, index) => preparePage(index)),
     );
     metrics.startupMs = performance.now() - startupStart;
     if (
       (tuning.cacheFrames ?? o.reuseFrames) &&
+      !tuning.sampleTimes &&
       tuning.cacheDirectory &&
       !p.settings.network &&
       p.settings.timing === "seek"
@@ -959,7 +982,10 @@ async function renderExportAttempt(
     encoder?.kill();
     // Wait for the pipe/encoder to release the partial output on Windows.
     await closed?.catch(() => {});
-    await browser?.close();
+    await Promise.allSettled(
+      [browser, ...extraBrowsers].filter((item): item is Browser => !!item)
+        .map((item) => item.close()),
+    );
     await raw?.close();
     await Promise.allSettled([...inFlight]);
     await cache?.prune();

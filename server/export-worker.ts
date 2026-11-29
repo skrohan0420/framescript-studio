@@ -12,7 +12,12 @@ renderExport(
   controller.signal,
   (progress) => parentPort!.postMessage({ type: "progress", progress }),
   workerData.executablePath,
-  { cacheDirectory: workerData.cacheDirectory },
+  {
+    cacheDirectory: workerData.cacheDirectory,
+    // Opt-in until multi-process output is validated beyond the saved 4K project.
+    browserProcesses:
+      process.env.FRAMESCRIPT_EXPORT_BROWSER_PROCESSES === "2" ? 2 : undefined,
+  },
 )
   .then((destination) =>
     parentPort!.postMessage({ type: "complete", destination }),

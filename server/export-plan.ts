@@ -4,7 +4,13 @@ import { runProcess } from "./process";
 export type VideoEncoder = "libx264" | "h264_qsv" | "h264_nvenc" | "h264_amf";
 export type RenderTuning = {
   sequenceTimes?: number[];
+  /** Experimental fixture timestamps; output cadence still follows options.fps. */
+  sampleTimes?: number[];
   workers?: number;
+  /** Experimental: isolate render pages in separate Chromium processes. */
+  browserProcesses?: number;
+  /** Experimental: omit an exact identity body transform. */
+  skipIdentityTransform?: boolean;
   capture?: "standard" | "fast" | "jpeg";
   encoder?: "software";
   softwarePreset?: "medium" | "fast";
@@ -40,6 +46,7 @@ export type RenderMetrics = {
   tuningMs?: number;
   encoder: VideoEncoder | "webcodecs-avc";
   workers: number;
+  browserProcesses?: number;
   capture: "png" | "jpeg" | "rgba";
   frames: number;
   bytes: number;
