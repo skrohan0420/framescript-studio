@@ -8,7 +8,7 @@ import {
 import { previewShapes } from "./preview-shapes";
 import { keyboardChord } from "./shortcuts";
 
-export type PreviewQuality = "auto" | "1080" | "full";
+export type PreviewQuality = "fast" | "auto" | "1080" | "full";
 export type ConsoleData =
   | null
   | boolean
@@ -30,6 +30,7 @@ export function previewScale(
   deviceScale = 1,
 ) {
   if (quality === "full") return 1;
+  if (quality === "fast") return Math.min(1, 360 / height);
   const target =
     quality === "1080"
       ? 1080
@@ -491,6 +492,7 @@ export function previewDocument(
     sourceOffset,
     visualDuration: composition ? undefined : clip?.visualDuration,
     visualContinuations: composition ? undefined : clip?.visualContinuations,
+    previewScale: clip?.visualContinuations?.length ? scale : undefined,
   });
   const scene = clip?.structuredEdit;
   const shapeScript =

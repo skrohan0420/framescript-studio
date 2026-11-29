@@ -18,6 +18,7 @@ it("preview settings never modify export documents or project settings", () => {
   expect(before).not.toContain("PreviewRenderer");
   expect(before).not.toContain("preview-seek-done");
   expect(previewScale("auto", 2160, 400, 1)).toBe(0.25);
+  expect(previewScale("fast", 2160, 400, 1)).toBeCloseTo(1 / 6);
   expect(previewScale("1080", 2160, 400, 1)).toBe(0.5);
   expect(previewScale("full", 2160, 400, 2)).toBe(1);
   expect(previewScale("auto", 720, 1200, 2)).toBe(1);

@@ -6,10 +6,12 @@ import { speechRanges, musicDuckGain } from "../shared/audio-ducking";
 export function AudioPlayback({
   project,
   master,
+  previewVolume = 1,
   onError,
 }: {
   project: Project;
   master: boolean;
+  previewVolume?: number;
   onError: (message: string) => void;
 }) {
   const time = useStudio((s) => s.time);
@@ -73,7 +75,7 @@ export function AudioPlayback({
         !clip.sceneId ||
         clip.sceneId === project.workflow?.selectedId;
       const active =
-        relevant && !clip.muted && local >= 0 && local < clip.length;
+        relevant && !clip.muted && previewVolume > 0 && local >= 0 && local < clip.length;
       const target =
         clip.trimIn +
         (clip.loop
@@ -94,6 +96,7 @@ export function AudioPlayback({
       );
       const volume =
         clip.volume *
+        previewVolume *
         envelope *
         (clip.lane === "music" ? musicDuckGain(voiceActivity, globalTime) : 1);
       if (clip.volume > 1 && !gains.current.has(clip.id)) {
@@ -131,7 +134,7 @@ export function AudioPlayback({
         });
       if (!playing) node.pause();
     }
-  }, [project.audio, globalTime, playing, master, project.settings.speed]);
+  }, [project.audio, globalTime, playing, master, project.settings.speed, previewVolume]);
   useEffect(
     () => () => {
       for (const node of nodes.current.values()) {

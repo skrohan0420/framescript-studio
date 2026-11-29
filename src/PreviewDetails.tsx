@@ -25,7 +25,7 @@ export function CurrentPreviewDetails({ mode = "preview" }: { mode?: "preview" |
     ["State", !d.ready ? "Loading preview" : d.updating ? "Updating preview" : playing ? "Playing" : "Paused"],
     ["Canvas", `${d.width} × ${d.height} px`],
     ["Duration", `${d.duration.toFixed(2)} s`],
-    ["3D quality", { auto: "Auto · up to 1080p", "1080": "1080p", full: "Full resolution" }[d.quality]],
+    ["3D quality", { fast: "Fast · 360p", auto: "Auto · up to 1080p", "1080": "1080p", full: "Full resolution" }[d.quality]],
     ["3D render target", `${Math.round(d.width * d.scale)} × ${Math.round(d.height * d.scale)} px · ${Math.round(d.scale * 100)}%`],
     ["Display size", `${Math.round(d.displayWidth)} × ${Math.round(d.displayHeight)} CSS px`],
     ["Display scale", `${Math.round(d.magnification * 100)}% · fit × zoom`],

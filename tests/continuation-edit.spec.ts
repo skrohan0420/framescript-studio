@@ -165,6 +165,10 @@ test("continuation edits follow manual Save before appearing in preview", async 
     .nth(0)
     .locator("#one");
   await expect(frame).toHaveText("0.50");
+  await expect.poll(() => page.frameLocator('iframe[title="Animation preview"]')
+    .locator("body")
+    .evaluate(body => document.elementFromPoint(body.clientWidth / 2, body.clientHeight / 2)?.getAttribute("title")))
+    .toBe("Visual continuation");
   await panel.getByRole("button", { name: "JavaScript", exact: true }).click();
   await replaceCode(
     page,

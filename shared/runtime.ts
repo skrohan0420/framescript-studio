@@ -6,6 +6,30 @@ import { directCanvas } from "./direct-canvas";
 import { outfitFontSource, outfitFontLicense } from "./font-source.generated";
 import { fontRuntime } from "./font-runtime";
 import { referenceLookFont } from "./reference-config";
+// Nested continuation documents do not receive Preview's outer iframe runtime.
+function previewThreeScale(scale: number) {
+  const w = window as any;
+  let three: any;
+  Object.defineProperty(w, "THREE", {
+    configurable: true,
+    get: () => three,
+    set: (value) => {
+      const Original = value.WebGLRenderer;
+      class PreviewRenderer extends Original {
+        constructor(options: any = {}) {
+          super({ ...options, preserveDrawingBuffer: scale < 1 ? false : options.preserveDrawingBuffer });
+          const setRatio = this.setPixelRatio.bind(this);
+          this.setPixelRatio = (ratio: number) => setRatio(Math.min(1, ratio) * scale);
+          const setBuffer = this.setDrawingBufferSize.bind(this);
+          this.setDrawingBufferSize = (width: number, height: number, ratio: number) =>
+            setBuffer(width, height, Math.min(1, ratio) * scale);
+          this.setPixelRatio(1);
+        }
+      }
+      three = { ...value, WebGLRenderer: PreviewRenderer };
+    },
+  });
+}
 // This function is serialized verbatim into the unprivileged document.
 function runtime(
   replay = false,
@@ -240,6 +264,7 @@ export function documentFor(
     visualContinuations?: Scene["visualContinuations"];
     transparentVisualGap?: boolean;
     textEditing?: boolean;
+    previewScale?: number;
   },
 ) {
   const scene = p.workflow?.scenes.find((item) => item.id === p.workflow?.selectedId);
@@ -265,12 +290,12 @@ export function documentFor(
     return documentFor({
       ...bare,
       html,
-      css: "iframe{position:absolute;inset:0;width:100%;height:100%;border:0;visibility:hidden}iframe[data-base]{visibility:visible;z-index:1}",
+      css: "iframe{position:absolute;inset:0;width:100%;height:100%;border:0;visibility:hidden}iframe[data-base]{visibility:visible;z-index:1}iframe:not([data-base]){z-index:2}",
       js: `const segments=${JSON.stringify(continuations.map(({start,duration}) => [start,duration]))};
 const frames=[...document.querySelectorAll('iframe')];
 const send=(frame,time)=>frame.contentWindow.postMessage({framescript:true,type:'seek',value:time},'*');
 let current=0;
-window.renderFrame=time=>{current=time;send(frames[0],time);let active=false;segments.forEach(([start,duration],i)=>{const show=time>=start&&time<start+duration;const frame=frames[i+1];frame.style.visibility=show?'visible':'hidden';if(show){active=true;send(frame,time-start);}});frames[0].style.pointerEvents=active?'none':'auto';};
+window.renderFrame=time=>{current=time;let active=false;segments.forEach(([start,duration],i)=>{const show=time>=start&&time<start+duration;const frame=frames[i+1];frame.style.visibility=show?'visible':'hidden';if(show){active=true;send(frame,time-start);}});frames[0].style.visibility=active?'hidden':'visible';frames[0].style.pointerEvents=active?'none':'auto';if(!active)send(frames[0],time);};
 frames.forEach(frame=>frame.addEventListener('load',()=>window.renderFrame(current)));`,
     }, { ...options, textEditing: false, sourceOffset: 0, visualDuration: undefined, visualContinuations: [] });
   }
@@ -309,7 +334,7 @@ frames.forEach(frame=>frame.addEventListener('load',()=>window.renderFrame(curre
   const fontScript = safe(JSON.stringify(fontFamily), "script") + ',' + safe(JSON.stringify(outfitFontSource), "script");
   const prefix = `<!doctype html><html><head><meta charset="UTF-8"><script type="text/plain" id="framescript-font-license">${safe(outfitFontLicense, "script")}</script><meta http-equiv="Content-Security-Policy" content="${csp}"><style>html,body{margin:0;width:100%;height:100%;overflow:hidden}body{background:${background}}${safe(css, "style")}${gapStyle}${fontStyles}</style><script>(()=>{const __name=(fn)=>fn;(${fontRuntime.toString()})(${fontScript});(${typographyRuntime.toString()})(${options?.textEditing !== false && !options?.export && !options?.standalone && !scene?.locked});(${runtime.toString()})(${!!options?.export && p.settings.timing === "replay"},${!!options?.standalone},${p.settings.duration},${p.settings.speed},${sourceOffset},${visualDuration})})()</script></head><body>${html}`;
   const three = /\b(?:THREE|FrameScript3D)\b/.test(js)
-    ? `<script>${safe(threeSource, "script")}</script><script>(()=>{const __name=(fn)=>fn;(${threeRuntime.toString()})()})()</script>`
+    ? `${options?.previewScale && !options.export ? `<script>(()=>{const __name=(fn)=>fn;(${previewThreeScale.toString()})(${options.previewScale})})()</script>` : ""}<script>${safe(threeSource, "script")}</script><script>(()=>{const __name=(fn)=>fn;(${threeRuntime.toString()})()})()</script>`
     : "";
   const captureHelper = `<script>(()=>{const __name=(fn)=>fn;window.__fsDirectCanvas=(${directCanvas.toString()})})()</script>`;
   const firstLine =

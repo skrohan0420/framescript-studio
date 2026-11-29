@@ -4,9 +4,12 @@ import {
   Pause,
   Play,
   RotateCcw,
+  SkipBack,
   Square,
   Minimize2,
   Gauge,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { useStudio } from "./store";
 import { totalDuration } from "../shared/workflow";
@@ -15,10 +18,16 @@ export function PlayerTransport({
   masterMode,
   fullscreen = false,
   previewControls,
+  previewVolume,
+  onPreviewVolumeChange,
+  onTogglePreviewMute,
 }: {
   masterMode: boolean;
   fullscreen?: boolean;
   previewControls?: ReactNode;
+  previewVolume: number;
+  onPreviewVolumeChange: (volume: number) => void;
+  onTogglePreviewMute: () => void;
 }) {
   const s = useStudio(),
     p = s.project;
@@ -43,8 +52,8 @@ export function PlayerTransport({
         />
       )}
       <div className="transport">
-        <button title="Restart" onClick={() => s.setTime(0)}>
-          <RotateCcw size={15} />
+        <button aria-label="Restart playback" title="Restart playback" onClick={() => s.setTime(0)}>
+          <SkipBack size={15} />
         </button>
         <button
           title="Previous frame"
@@ -84,6 +93,29 @@ export function PlayerTransport({
           {s.time.toFixed(2)} <span>/ {playbackDuration.toFixed(2)} s</span>
         </code>
         <span className="toolbar-spacer" />
+        <div className="transport-volume" onWheel={(event) => {
+          const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+          if (delta) onPreviewVolumeChange(Math.round(Math.max(0, Math.min(1, previewVolume + (delta < 0 ? 0.05 : -0.05))) * 100) / 100);
+        }}>
+          <button
+            type="button"
+            aria-label={previewVolume === 0 ? "Unmute preview" : "Mute preview"}
+            title={previewVolume === 0 ? "Unmute preview" : "Mute preview"}
+            onClick={onTogglePreviewMute}
+          >
+            {previewVolume === 0 ? <VolumeX size={15} /> : <Volume2 size={15} />}
+          </button>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.01}
+            value={previewVolume}
+            aria-label="Preview volume"
+            title={`Preview volume ${Math.round(previewVolume * 100)}% · scroll to adjust`}
+            onChange={(event) => onPreviewVolumeChange(Number(event.target.value))}
+          />
+        </div>
         {previewControls}
         <label className="player-speed">
           <Gauge size={15} aria-hidden="true" />

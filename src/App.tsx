@@ -267,12 +267,34 @@ export function App() {
       return true;
     }
   });
+  const [previewVolume, setPreviewVolume] = useState(() => {
+    try {
+      const stored = localStorage.getItem("framescript.preview-volume.v1");
+      if (stored === null) return 1;
+      const saved = Number(stored);
+      return Number.isFinite(saved) && saved >= 0 && saved <= 1 ? saved : 1;
+    } catch {
+      return 1;
+    }
+  });
+  const lastAudibleVolume = useRef(previewVolume || 1);
+  const changePreviewVolume = (volume: number) => {
+    const next = Math.max(0, Math.min(1, volume));
+    if (next > 0) lastAudibleVolume.current = next;
+    setPreviewVolume(next);
+  };
+  const togglePreviewMute = () => changePreviewVolume(previewVolume === 0 ? lastAudibleVolume.current : 0);
+  useEffect(() => {
+    try {
+      localStorage.setItem("framescript.preview-volume.v1", String(previewVolume));
+    } catch {}
+  }, [previewVolume]);
   const [previewQuality, setPreviewQuality] = useState<
-    "auto" | "1080" | "full"
+    "fast" | "auto" | "1080" | "full"
   >(() => {
     try {
       const saved = localStorage.getItem("framescript.preview-quality.v1");
-      return saved === "1080" || saved === "full" ? saved : "auto";
+      return saved === "fast" || saved === "1080" || saved === "full" ? saved : "auto";
     } catch {
       return "auto";
     }
@@ -2596,7 +2618,7 @@ export function App() {
           onClose={() => setPromptsOpen(false)}
         >
           <PromptTemplates
-            key={s.session}
+            key={JSON.stringify([s.session, p.workflow?.selectedId ?? "scene-1"])}
             master={masterMode}
             onReviewGeneratedScene={() => setImportGeneratedScene(true)}
             onOpenCode={(pasteDocument) => {
@@ -3607,14 +3629,15 @@ export function App() {
             </button>
             <select
               aria-label="Preview quality"
-              title="3D preview quality only. Auto matches the panel up to 1080p; export resolution and FPS are unchanged. HTML and 2D canvases keep their original coordinates."
+              title="3D preview quality only. Fast renders at 360p; Auto matches the panel up to 1080p. Export resolution and FPS are unchanged."
               value={previewQuality}
               onChange={(event) =>
                 setPreviewQuality(
-                  event.target.value as "auto" | "1080" | "full",
+                  event.target.value as "fast" | "auto" | "1080" | "full",
                 )
               }
             >
+              <option value="fast">Preview · Fast</option>
               <option value="auto">Preview · Auto</option>
               <option value="1080">Preview · 1080p</option>
               <option value="full">Preview · Full</option>
@@ -3672,12 +3695,18 @@ export function App() {
                 masterMode={masterMode}
                 fullscreen
                 previewControls={previewControls}
+                previewVolume={previewVolume}
+                onPreviewVolumeChange={changePreviewVolume}
+                onTogglePreviewMute={togglePreviewMute}
               />
             </div>
           </div>
           <PlayerTransport
             masterMode={masterMode}
             previewControls={previewControls}
+            previewVolume={previewVolume}
+            onPreviewVolumeChange={changePreviewVolume}
+            onTogglePreviewMute={togglePreviewMute}
           />
           {s.error && (
             <div className="preview-error" role="alert">
@@ -4154,7 +4183,7 @@ export function App() {
         />
       </div>
       {statusBar}
-      <AudioPlayback project={p} master={masterMode} onError={setNotice} />
+      <AudioPlayback project={p} master={masterMode} previewVolume={previewVolume} onError={setNotice} />
       {pendingAI && (
         <SceneReview
           before={pendingAI.before}

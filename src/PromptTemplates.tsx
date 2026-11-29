@@ -17,6 +17,7 @@ import {
   Package,
 } from "lucide-react";
 import { useProjectState, useStudio } from "./store";
+import { assignLegacyClip, clipFields, directionDetails, legacyClipPending, saveClipDraft } from "../shared/clip-prompt";
 import { sceneOffset } from "../shared/workflow";
 import { transcriptSrt, voiceoverWordsForScene } from "../shared/transcript";
 import { parseNarrationInput } from "../shared/narration-input";
@@ -66,6 +67,13 @@ export function PromptTemplates({
   onCodeTaskExported: (context: string, sceneId: string, session: number) => void;
 }) {
   const { project } = useProjectState();
+  const sceneId = project.workflow?.selectedId ?? "scene-1";
+  const scenes = project.workflow?.scenes ?? [{ id: sceneId, title: project.name }];
+  const clipName = scenes.find(scene => scene.id === sceneId)?.title ?? sceneId;
+  const stored = project.promptDraft ?? {};
+  const clip = clipFields(stored, sceneId);
+  const directionTarget = typeof clip.token === "string" ? sceneId + "/" + clip.token : sceneId;
+  const [legacyTarget, setLegacyTarget] = useState("");
   const defaults: PromptDraft = {
     template: "canvas",
     script: "",
@@ -85,7 +93,7 @@ export function PromptTemplates({
   };
   const draft: PromptDraft = (() => {
     try {
-      const saved = project.promptDraft;
+      const saved = { ...stored, ...clip };
       if (!saved || typeof saved !== "object") return defaults;
       const restored = { ...defaults };
       for (const key of [
@@ -125,10 +133,13 @@ export function PromptTemplates({
       return defaults;
     }
   })();
-  const setDraft = (value: PromptDraft | ((previous: PromptDraft) => PromptDraft)) => {
+  const setDraft = (value: PromptDraft | ((previous: PromptDraft) => PromptDraft), confirm = false) => {
     const next = typeof value === "function" ? value(draft) : value;
+    const narrationChanged = next.script !== draft.script || next.timedNarration !== draft.timedNarration;
+    const reviewed = confirm || (!narrationChanged && (next.selectedDirection !== draft.selectedDirection
+      ? directionDetails(next.selectedDirection ?? "", directionTarget).tagged : clip.reviewed === true));
     useStudio.getState().change({
-      promptDraft: { ...next, ...readReferenceConfig(project.promptDraft) },
+      promptDraft: saveClipDraft(stored, sceneId, next, reviewed),
     }, "Prompt builder edit");
   };
   const [includeCode, setIncludeCode] = useState(false);
@@ -248,8 +259,14 @@ export function PromptTemplates({
       "Timed voiceover added. Cue times follow the audio’s trim and position in this scene.",
     );
   };
-  const hasDirection = !!draft.selectedDirection?.trim();
-  const implementationDraft = draft;
+  const direction = directionDetails(draft.selectedDirection ?? "", directionTarget);
+  const hasDirection = !!direction.text;
+  const hasNarration = !!draft.script.trim();
+  const directionIssue = direction.mismatch ? "This direction carries a different clip ID."
+    : draft.selectedDirection?.trim() && !hasDirection ? "Add the direction beneath the clip ID."
+    : hasDirection && clip.reviewed !== true ? "Review this direction against the clip narration." : "";
+  const excerpt = draft.script.trim().slice(0, 140) || "Add scene narration in Brief.";
+  const implementationDraft = { ...draft, selectedDirection: direction.text };
   let request: GeneratePackage | undefined;
   let prompt = "",
     promptError = "";
@@ -299,13 +316,13 @@ export function PromptTemplates({
   const directorPrompt = buildDirectorPrompt(
     draft, project.settings.width, project.settings.height, output,
     includeCode ? project : undefined,
-  );
+  ) + "\nWhen returning the final selected direction, include this exact line above it:\nFrameScript clip ID: " + directionTarget;
   const exportDirector = () => run(async () => {
     setUncopiedPrompt("");
     const session = useStudio.getState().session;
     const input = codeGenerateInputSchema.parse({ format: "document", prompt: directorPrompt, references: [], purpose: "director", packageContext: projectPackageContext(project) });
     const result = await bridge.call("codeGeneratePackage", input);
-    if (useStudio.getState().session !== session) throw Error("The project changed. Export a fresh director prompt.");
+    if (useStudio.getState().session !== session || (useStudio.getState().project.workflow?.selectedId ?? "scene-1") !== sceneId) throw Error("The project changed. Export a fresh director prompt.");
     download(result);
     try {
       await navigator.clipboard.writeText(directorPrompt);
@@ -324,11 +341,11 @@ export function PromptTemplates({
       const result = request.kind === "structured"
         ? await bridge.call("structuredGeneratePackage", request.input)
         : await bridge.call("codeGeneratePackage", request.input);
-      if (useStudio.getState().session !== session)
+      if (useStudio.getState().session !== session || (useStudio.getState().project.workflow?.selectedId ?? "scene-1") !== sceneId)
         throw Error("The project changed. Open its Prompt Builder and try again.");
       download(result);
       if (request.kind === "code" && request.input.format === "document") {
-        const { script, timedNarration, ...context } = draft;
+        const { script, timedNarration, ...context } = implementationDraft;
         onCodeTaskExported(JSON.stringify({ ...context, format: "document" }, null, 2), sceneId, session);
       }
       try {
@@ -340,6 +357,25 @@ export function PromptTemplates({
         notify("ZIP download started. Clipboard access was unavailable. Copy the exported prompt in Output.");
       }
     });
+  if (legacyClipPending(stored)) return (
+    <section className="prompt-templates" aria-label="Assign saved clip draft">
+      <div className="prompt-form-card">
+        <h3>Which clip owns this saved draft?</h3>
+        <p>Choose the clip for the previous draft’s narration, timing and direction. The full script and identity guide are shared across clips.</p>
+        <p>{String(stored.script || stored.timedNarration || stored.selectedDirection || "Saved duration").slice(0, 200)}</p>
+        <label className="field">Clip for saved draft
+          <select value={legacyTarget} onChange={event => setLegacyTarget(event.target.value)}>
+            <option value="">Choose a clip</option>
+            {scenes.map(scene => <option key={scene.id} value={scene.id}>{scene.title}</option>)}
+          </select>
+        </label>
+        <button disabled={!legacyTarget} onClick={() => useStudio.getState().change({
+          promptDraft: assignLegacyClip(stored, legacyTarget)
+        }, "Assign saved clip draft")}>Assign draft</button>
+        {onClose && <button onClick={onClose}>Close</button>}
+      </div>
+    </section>
+  );
   return (
     <section className="prompt-templates" aria-label="Prompt templates">
       <div className="prompt-heading">
@@ -347,13 +383,13 @@ export function PromptTemplates({
           <h3 title="Describe your scene, then copy the prompt and download its task ZIP.">
             <Sparkles size={17} /> Prompt builder
           </h3>
-          <p>Brief → style → copy → create. Reference look: Settings → Config.</p>
+          <p>Active clip · {clipName}</p>
         </div>
         <button
-          title="Reset prompt fields"
-          aria-label="Reset prompt fields"
+          title="Reset active clip fields"
+          aria-label="Reset active clip fields"
           onClick={() => {
-            setDraft(defaults);
+            setDraft({ ...draft, script: "", timedNarration: "", selectedDirection: "", duration: defaults.duration });
             setDurationInput(null);
             setIncludeCode(false);
 
@@ -451,7 +487,7 @@ export function PromptTemplates({
               </span>
             </div>
             <details className="brief-script-context prompt-options">
-              <summary>Full video script <small>{draft.fullScript?.trim() ? "Script added · optional context" : "Optional context"}</small></summary>
+              <summary>Full video script <small>{draft.fullScript?.trim() ? "Shared across clips · added" : "Shared across clips · empty"}</small></summary>
               <div className="prompt-options-content">
               <label className="field" htmlFor="prompt-full-script">
                 <span>Full video script</span>
@@ -636,7 +672,7 @@ export function PromptTemplates({
           </label>
           <p className="type-hint">Generate a reusable identity from your project’s reference look in Settings → Config and your script, then paste the guide below. The lock preserves its invariants across shots.</p>
           <div className="director-export-action">
-            <button className="director-export-button" disabled={busy} onClick={() => void run(async () => {
+            <button className="director-export-button" disabled={busy || !(draft.fullScript?.trim() || hasNarration)} title="Requires a full video script or scene narration" onClick={() => void run(async () => {
               const text = buildIdentityPrompt(draft, output);
               try {
                 await navigator.clipboard.writeText(text);
@@ -653,7 +689,8 @@ export function PromptTemplates({
           </div>
           <label className="field">
             Video theme &amp; visual identity guide
-            <ExpandableTextarea rows={12} maxLength={30000} value={draft.identityGuide ?? ""}
+            <small>Shared across clips · {draft.identityGuide?.trim() ? "Added" : "Empty"}</small>
+            <ExpandableTextarea aria-label="Video theme & visual identity guide" rows={12} maxLength={30000} value={draft.identityGuide ?? ""}
               onChange={(event) => update("identityGuide", event.target.value)}
               placeholder="Paste the selected whole-video theme and its detailed visual instructions…" />
           </label>
@@ -684,7 +721,7 @@ export function PromptTemplates({
               <p className="type-hint">Scene narration, timestamps and optional full-script context are included from Brief.</p>
               <div className="director-export-action director-transfer">
                 <div className="director-transfer-buttons">
-                <button className="director-export-button" disabled={busy} aria-busy={busy}
+                <button className="director-export-button" disabled={busy || !hasNarration} aria-busy={busy}
                   onClick={() => void exportDirector()}>
                   <Clapperboard size={18} aria-hidden="true" />
                   Copy Director Prompt &amp; Download ZIP
@@ -692,17 +729,19 @@ export function PromptTemplates({
                 </div>
                 <small>Paste the copied prompt into your AI and attach the downloaded context ZIP.</small>
               </div>
+              <p><strong>{clipName}</strong> · {excerpt}</p>
               <label className="field">
-                <span>Selected creative direction <small>{hasDirection ? "In use" : "Optional"}</small></span>
+                <span>Selected creative direction <small>{directionIssue ? "Needs review" : hasDirection ? "In use" : "Optional"}</small></span>
                 <ExpandableTextarea id="selected-creative-direction" aria-describedby="direction-draft-help" rows={10} maxLength={30000}
                   value={draft.selectedDirection ?? ""}
                   onChange={(event) => update("selectedDirection", event.target.value)}
                   placeholder="Paste the final refined direction here, rather than all the alternatives." />
               </label>
               <p id="direction-draft-help" className="direction-draft-notice" role="status">
-                {hasDirection ? "This direction is automatically included in the final prompt and ZIP. Edits apply immediately."
-                  : "Paste your selected direction to use it automatically, or leave this empty to generate directly."}
+                {directionIssue || (hasDirection ? "Direction confirmed for this clip." : "Paste the final direction for this clip here.")}
               </p>
+              {hasDirection && !direction.mismatch && clip.reviewed !== true && <button disabled={!hasNarration}
+                onClick={() => setDraft(draft, true)}>Confirm direction for {clipName}</button>}
               <details><summary>Preview director prompt</summary>
                 <ExpandableTextarea aria-label="Director prompt" rows={12} value={directorPrompt} readOnly />
               </details>
@@ -788,6 +827,11 @@ export function PromptTemplates({
         </div>
       </div>
       <div className="prompt-actions">
+        <div className="prompt-context-summary">
+          <small>{clipName} · {excerpt}</small>
+          <small>Full script {draft.fullScript?.trim() ? "included" : "empty"} · Identity guide {draft.identityGuide?.trim() ? "included" : "empty"} · Direction {directionIssue ? "needs review" : hasDirection ? "included" : "empty"}</small>
+          {directionIssue && <small role="status">{directionIssue} Open Direction to review.</small>}
+        </div>
         {promptError && <p role="alert">{promptError}</p>}
         <div className="prompt-ready">
           <span className="live-dot" />
@@ -796,17 +840,19 @@ export function PromptTemplates({
             {outputLabels[output]}
           </span>
         </div>
-        <div className="prompt-action-buttons">
-          <button
-            className="primary"
-            aria-busy={busy}
-            disabled={busy || !request || !!promptError}
-            onClick={() => request && void copyAndDownload(request)}
-          >
-            <Clipboard size={17} aria-hidden="true" />
-            Copy and Download
-          </button>
-        </div>
+        {activeSection === "output" && (
+          <div className="prompt-action-buttons">
+            <button
+              className="primary"
+              aria-busy={busy}
+              disabled={busy || !request || !!promptError || !hasNarration || !!directionIssue}
+              onClick={() => request && void copyAndDownload(request)}
+            >
+              <Clipboard size={17} aria-hidden="true" />
+              {hasDirection ? "Copy and Download" : "Copy and Download without direction"}
+            </button>
+          </div>
+        )}
       </div>
     </section>
   );

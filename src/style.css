@@ -3439,8 +3439,20 @@ button.audio-cut-deleted:hover { background-color: #e65d6e55; }
 @container (max-width: 479px) {
   .animation-technique-grid, .animation-timing { grid-template-columns: 1fr; }
 }
-.center > .transport, .fullscreen-controls .transport { height: auto; min-height: 42px; flex-wrap: wrap; row-gap: 4px; padding-block: 5px; }
+.center > .transport, .fullscreen-controls .transport { height: auto; min-height: 38px; flex-wrap: wrap; row-gap: 3px; padding-block: 3px; }
 .transport > button, .transport > code, .transport > .player-speed { flex-shrink: 0; }
+.transport { gap: 2px; }
+.center > .transport { padding-inline: 8px; }
+.transport > button { width: 28px; min-height: 28px; padding: 4px; }
+.transport .play-button { width: 30px; height: 28px; margin-inline: 1px; }
+.transport code { margin-left: 4px; white-space: nowrap; }
+.transport-volume { display: flex; align-items: center; flex: 0 0 auto; gap: 2px; border-left: 1px solid var(--subtle-border); padding-left: 5px; }
+.transport-volume button { width: 27px; min-height: 28px; padding: 4px; }
+.transport-volume input { width: 96px; height: 20px; margin: 0 4px 0 0; padding: 0; accent-color: var(--accent); cursor: pointer; }
+.transport-preview-controls { gap: 0; padding-left: 4px; }
+.transport-preview-controls button { min-width: 26px; min-height: 28px; padding: 4px; }
+.player-speed { gap: 3px; }
+.player-speed select { min-width: 56px; padding: 3px 4px; }
 
 
 .audio-more-actions { margin-left: auto; }
@@ -3558,3 +3570,6 @@ button.audio-cut-deleted:hover { background-color: #e65d6e55; }
 .preview-performance[data-slow=true] dd:last-child { color: var(--accent); }
 .preview-detail-help { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--subtle-border); font-size: 11px; color: var(--secondary); }
 .preview-detail-help summary { cursor: pointer; }
+
+.prompt-context-summary { grid-column: 1 / -1; display: grid; gap: 3px; overflow-wrap: anywhere; }
+.prompt-context-summary small { font-size: 11px; }

@@ -10,7 +10,7 @@ test("extends a code visual at its handoff without shifting or replacing narrati
   context,
 }) => {
   const project = newProject();
-  project.promptDraft = { renderingMode: "2d" };
+  project.promptDraft = { renderingMode: "2d", fullScript: "The complete story continues here." };
   project.settings = {
     ...project.settings,
     width: 320,
@@ -69,10 +69,15 @@ test("extends a code visual at its handoff without shifting or replacing narrati
   });
   const viewport = page.viewportSize()!;
   await page.setViewportSize({ width: 390, height: 780 });
+  const copy = builder.getByRole("button", { name: "Copy and Download" });
+  await expect(copy).toHaveCount(0);
+  await builder.getByRole("tab", { name: "Output" }).click();
   await expect(
-    builder.getByRole("button", { name: "Copy and Download" }),
+    copy,
   ).toBeInViewport({ ratio: 1 });
   const handoff = builder.getByRole("tab", { name: "Handoff" });
+  await handoff.click();
+  await expect(copy).toHaveCount(0);
   await handoff.press("ArrowRight");
   await expect(builder.getByRole("tab", { name: "Narration" })).toBeFocused();
   await builder.getByRole("tab", { name: "Narration" }).press("Home");
@@ -83,6 +88,8 @@ test("extends a code visual at its handoff without shifting or replacing narrati
     builder.getByLabel("Inherited prompt selections"),
   ).toHaveAttribute("readonly", "");
   await builder.getByRole("tab", { name: "Narration" }).click();
+  await expect(copy).toHaveCount(0);
+  await expect(builder.getByLabel("Full script · broader story context")).toHaveValue("The complete story continues here.");
   await expect(builder.getByLabel("New voice clip")).toHaveValue(second.id);
   await expect(builder.getByLabel("Extension duration (seconds)")).toHaveValue(
     "3",
@@ -91,6 +98,7 @@ test("extends a code visual at its handoff without shifting or replacing narrati
     /00:00:00,250 --> 00:00:00,600/,
   );
   await builder.getByRole("tab", { name: "Direction" }).click();
+  await expect(copy).toHaveCount(0);
   const direction = builder.getByLabel("Selected creative direction", { exact: true });
   await direction.fill("Show the next example.");
   await direction.locator("..").getByRole("button", { name: "Expand text field", exact: true }).click();
@@ -98,8 +106,9 @@ test("extends a code visual at its handoff without shifting or replacing narrati
   await expanded.getByRole("textbox").fill("Show the next example while preserving the handoff composition.");
   await expanded.getByRole("textbox").press("Escape");
   await expect(direction).toHaveValue("Show the next example while preserving the handoff composition.");
-  const copy = builder.getByRole("button", { name: "Copy and Download" });
-  const directionTab = builder.getByRole("tab", { name: "Direction" });
+  const outputTab = builder.getByRole("tab", { name: "Output" });
+  await outputTab.click();
+  await expect(copy).toBeVisible();
   const navigations: string[] = [];
   page.on("framenavigated", (frame) => {
     if (frame === page.mainFrame()) navigations.push(frame.url());
@@ -113,8 +122,7 @@ test("extends a code visual at its handoff without shifting or replacing narrati
   await expect(page.locator(".status-bar .status-notice")).toContainText(
     "Could not retrieve the extension ZIP",
   );
-  await expect(directionTab).toHaveAttribute("aria-selected", "true");
-  await expect(direction).toHaveValue(/Show the next example/);
+  await expect(outputTab).toHaveAttribute("aria-selected", "true");
 
   const zip = page.waitForEvent("download");
   const response = page.waitForResponse("**/api/codeContinuationPackage");
@@ -155,8 +163,7 @@ test("extends a code visual at its handoff without shifting or replacing narrati
     "Camera: Continue from the existing framing.",
   );
   expect(navigations).toEqual([]);
-  await expect(directionTab).toHaveAttribute("aria-selected", "true");
-  await builder.getByRole("tab", { name: "Output" }).click();
+  await expect(outputTab).toHaveAttribute("aria-selected", "true");
   await builder.getByRole("button", { name: "Close Extend builder" }).click();
   await page.getByRole("button", { name: "Extend", exact: true }).click();
   await builder

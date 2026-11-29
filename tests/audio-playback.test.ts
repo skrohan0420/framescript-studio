@@ -141,6 +141,15 @@ test("150 percent gain uses Web Audio and resets when volume is reduced", () => 
   expect(nodes[0].volume).toBe(1);
   view.rerender(
     createElement(AudioPlayback, {
+      project: p,
+      master: false,
+      previewVolume: 0.5,
+      onError: () => {},
+    }),
+  );
+  expect(gain.gain.value).toBe(0.75);
+  view.rerender(
+    createElement(AudioPlayback, {
       project: { ...p, audio: [{ ...p.audio[0], volume: 0.4 }] },
       master: false,
       onError: () => {},

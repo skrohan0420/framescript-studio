@@ -87,6 +87,8 @@ export function CodeContinuationPanel({
     }
   }, [savedContext]);
   const savedFullScript = useMemo(() => {
+    const projectScript = project.promptDraft?.fullScript;
+    if (typeof projectScript === "string" && projectScript.trim()) return projectScript;
     if (inherited?.fullScript?.trim()) return inherited.fullScript;
     try {
       const draft = JSON.parse(localStorage.getItem("framescript.prompt-draft.v1") ?? "null");
@@ -94,7 +96,7 @@ export function CodeContinuationPanel({
     } catch {
       return "";
     }
-  }, [inherited, open]);
+  }, [inherited, open, project.promptDraft]);
   const handoffPreview = useMemo(() => {
     if (
       html === undefined ||
@@ -698,17 +700,19 @@ export function CodeContinuationPanel({
               <span className="extend-footer-format">· Full HTML document</span>
             </span>
           </div>
-          <div className="prompt-action-buttons">
-            <button
-              type="button"
-              className="primary"
-              disabled={busy || !validDuration}
-              aria-busy={busy}
-              onClick={() => void copyAndDownload()}
-            >
-              <Clipboard size={15} /> Copy and Download
-            </button>
-          </div>
+          {section === "output" && (
+            <div className="prompt-action-buttons">
+              <button
+                type="button"
+                className="primary"
+                disabled={busy || !validDuration}
+                aria-busy={busy}
+                onClick={() => void copyAndDownload()}
+              >
+                <Clipboard size={15} /> Copy and Download
+              </button>
+            </div>
+          )}
           {error && (
             <p className="extend-error" role="alert">
               {error}
