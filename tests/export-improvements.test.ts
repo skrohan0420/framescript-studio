@@ -163,7 +163,7 @@ it("direct encoding creates timed video, preserves cancellation and falls back f
   }
 }, 30_000);
 
-it("reuses completed video byte-for-byte and invalidates it when visual settings change", async () => {
+it("automatically reuses completed video byte-for-byte and invalidates it when visual settings change", async () => {
   const dir = path.resolve(
     "test-results/export-complete-cache-" + crypto.randomUUID(),
   );
@@ -182,7 +182,6 @@ it("reuses completed video byte-for-byte and invalidates it when visual settings
         () => {},
         undefined,
         {
-          cacheWholeExport: true,
           cacheFrames: false,
           cacheDirectory: path.join(dir, "cache"),
           onMetrics: (m) => metrics.push(m),
@@ -192,6 +191,43 @@ it("reuses completed video byte-for-byte and invalidates it when visual settings
     expect(metrics[0].path).not.toBe("cached-video");
     expect(metrics[1].path).toBe("cached-video");
     expect(metrics[2].path).not.toBe("cached-video");
+    expect(await fs.readFile(path.join(dir, "warm.mp4"))).toEqual(
+      await fs.readFile(path.join(dir, "cold.mp4")),
+    );
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+}, 30_000);
+
+it("reuses a verified composited video before retrying unsupported direct capture", async () => {
+  const dir = path.resolve(
+    "test-results/export-composited-cache-" + crypto.randomUUID(),
+  );
+  await fs.mkdir(dir, { recursive: true });
+  const p = fixture();
+  p.html += '<div style="position:absolute;top:0;color:white">Overlay</div>';
+  const metrics: RenderMetrics[] = [];
+  try {
+    for (const name of ["cold", "warm"])
+      await renderExport(
+        p,
+        options,
+        path.join(dir, name + ".mp4"),
+        ffmpeg,
+        new AbortController().signal,
+        () => {},
+        undefined,
+        {
+          rawCanvas: true,
+          cacheFrames: false,
+          cacheDirectory: path.join(dir, "cache"),
+          onMetrics: (m) => metrics.push(m),
+        },
+      );
+    expect(metrics[0].captureFallback).toContain("compositing");
+    expect(metrics[1].path).toBe("cached-video");
+    expect(metrics[1].capture).toBe("png");
+    expect(metrics[1].captureFallback).toBeUndefined();
     expect(await fs.readFile(path.join(dir, "warm.mp4"))).toEqual(
       await fs.readFile(path.join(dir, "cold.mp4")),
     );

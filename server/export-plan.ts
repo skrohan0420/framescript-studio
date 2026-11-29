@@ -129,6 +129,10 @@ export function preferDirectCanvas(
   return (
     options.width * options.height >= 1920 * 1080 &&
     /<canvas\b/i.test(project.html) &&
+    // Visual continuations are composed in sandboxed iframes, which cannot
+    // be represented by the single-canvas raw transfer.
+    !project.workflow?.scenes.some((scene) => scene.visualContinuations?.length) &&
+    !/<iframe\b/i.test(project.html) &&
     (!/\b(?:THREE|FrameScript3D)\b/.test(project.js) || gpu === "angle")
   );
 }

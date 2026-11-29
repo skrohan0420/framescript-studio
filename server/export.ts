@@ -1,5 +1,5 @@
 import { waitForSceneFonts } from "./render-fonts";
-import { chromium, type Browser } from "playwright";
+import { chromium, type Browser, type Frame, type ElementHandle } from "playwright";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { promises as fs } from "node:fs";
@@ -376,44 +376,59 @@ async function renderExportAttempt(
     } catch {
       metrics.gpu = "Unavailable";
     }
-    const cacheEnvironment =
-      (tuning.cacheFrames ?? o.reuseFrames) ||
-      (tuning.cacheWholeExport ?? o.reuseFrames)
-        ? await renderEnvironment(metrics.browser, metrics.gpu!, ffmpeg)
-        : "";
-    if (
-      (tuning.cacheWholeExport ?? o.reuseFrames) &&
-      tuning.cacheDirectory &&
+    // Verified completed videos are safe to reuse by default. Frame caching
+    // remains opt-in because populating it can slow the first export.
+    const cacheDirectory = tuning.cacheDirectory;
+    const completedCacheEnabled =
+      (tuning.cacheWholeExport ?? true) &&
+      !!cacheDirectory &&
       !p.settings.network &&
       p.settings.timing === "seek" &&
-      ["mp4", "mkv", "webm"].includes(o.format)
-    ) {
+      ["mp4", "mkv", "webm"].includes(o.format);
+    const cacheEnvironment =
+      (tuning.cacheFrames ?? o.reuseFrames) || completedCacheEnabled
+        ? await renderEnvironment(metrics.browser, metrics.gpu!, ffmpeg)
+        : "";
+    if (completedCacheEnabled && cacheDirectory) {
       try {
         const { fileName: _name, reuseFrames: _reuse, ...renderOptions } = o;
-        completedCache = await videoCache(
-          tuning.cacheDirectory,
-          [
-            documentFor(p, { export: true, transparent: o.transparent }),
-            p.audio,
-            renderOptions,
-            cacheEnvironment,
-            [videoEncoder, tuning.softwarePreset ?? "fast", metrics.capture],
-          ],
-          o.format,
-        );
-        if (await completedCache.restore(temp)) {
-          check();
-          await fs.rename(temp, destination);
-          metrics.path = "cached-video";
-          metrics.transport = "file-copy";
-          metrics.frames = times.length;
-          metrics.cacheHits = times.length;
-          metrics.workers = 0;
-          metrics.bottleneck =
-            "Reused verified encoded video; no drawing or encoding";
-          metrics.startupMs = performance.now() - startupStart;
-          tuning.onMetrics?.(metrics);
-          return destination;
+        const document = documentFor(p, {
+          export: true,
+          transparent: o.transparent,
+        });
+        // A previous attempt may have needed browser compositing. Check its
+        // verified output before repeating a costly direct-capture failure.
+        const captures: RenderMetrics["capture"][] = tuning.rawCanvas
+          ? [metrics.capture, jpeg ? "jpeg" : "png"]
+          : [metrics.capture];
+        for (const capture of captures) {
+          const candidate = await videoCache(
+            cacheDirectory,
+            [
+              document,
+              p.audio,
+              renderOptions,
+              cacheEnvironment,
+              [videoEncoder, tuning.softwarePreset ?? "fast", capture],
+            ],
+            o.format,
+          );
+          if (capture === metrics.capture) completedCache = candidate;
+          if (await candidate.restore(temp)) {
+            check();
+            await fs.rename(temp, destination);
+            metrics.path = "cached-video";
+            metrics.capture = capture;
+            metrics.transport = "file-copy";
+            metrics.frames = times.length;
+            metrics.cacheHits = times.length;
+            metrics.workers = 0;
+            metrics.bottleneck =
+              "Reused verified encoded video; no drawing or encoding";
+            metrics.startupMs = performance.now() - startupStart;
+            tuning.onMetrics?.(metrics);
+            return destination;
+          }
         }
       } catch {
         completedCache = undefined;
@@ -510,9 +525,13 @@ async function renderExportAttempt(
         await session.send("Emulation.setDefaultBackgroundColorOverride", {
           color: { r: 0, g: 0, b: 0, a: 0 },
         });
+      // A composed scene keeps its iframe nodes between frames. Reuse their
+      // handles while reading visibility and offsets again on every seek.
+      const frameElements = new Map<Frame, ElementHandle<Node>>();
       return {
         page,
         session,
+        frameElements,
         error: () => renderError,
         networkError: () => networkError,
       };
@@ -621,7 +640,11 @@ async function renderExportAttempt(
       for (const child of page.frames().slice(1)) {
         const parentTime = frameTimes.get(child.parentFrame()!);
         if (parentTime === undefined) continue;
-        const element = await child.frameElement();
+        let element = renderer.frameElements.get(child);
+        if (!element) {
+          element = await child.frameElement();
+          renderer.frameElements.set(child, element);
+        }
         const info = await element.evaluate((el) => ({
           visible: getComputedStyle(el as Element).visibility !== "hidden",
           start: (el as HTMLElement).dataset.start,
@@ -682,15 +705,19 @@ async function renderExportAttempt(
       }
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
+        const nativeViewport =
+          o.width === p.settings.width && o.height === p.settings.height;
         const result = await Promise.race([
           session.send("Page.captureScreenshot", {
             format: jpeg ? "jpeg" : "png",
             ...(jpeg ? { quality: 100 } : {}),
             fromSurface: true,
-            // Explicit bounds also support exports larger than the layout
-            // viewport without resizing it and triggering scene resize logic.
-            captureBeyondViewport: true,
-            clip: { x: 0, y: 0, width: o.width, height: o.height, scale: 1 },
+            // Avoid the clip path when the output is exactly the viewport.
+            // Keep explicit bounds for scaled or oversized exports.
+            captureBeyondViewport: !nativeViewport,
+            ...(nativeViewport
+              ? {}
+              : { clip: { x: 0, y: 0, width: o.width, height: o.height, scale: 1 } }),
             optimizeForSpeed: true,
           }),
           new Promise<never>((_, reject) => {

@@ -576,8 +576,9 @@ export function ExportSettings({
                 <span>
                   <strong>Reuse rendered frames</strong>
                   <small>
-                    Reuse unchanged output. First export may be slower; up to 2
-                    GB cached for 7 days.
+                    Also reuse unchanged scenes after edits. Exact completed
+                    videos are reused automatically. First export may be slower;
+                    up to 2 GB cached for 7 days.
                   </small>
                 </span>
                 <input

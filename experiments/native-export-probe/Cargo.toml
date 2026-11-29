@@ -1,0 +1,8 @@
+[package]
+name = "native-export-probe"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+pollster = "0.4"
+wgpu = "24.0.5"

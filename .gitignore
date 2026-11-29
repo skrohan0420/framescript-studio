@@ -8,6 +8,7 @@ playwright-report/
 .env.*
 *.log
 .desktop-backup/
+experiments/native-export-probe/target/
 
 # Offline scene runtime generated from the pinned Three.js dependency
 shared/three-source.generated.ts

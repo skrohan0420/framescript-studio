@@ -7,6 +7,7 @@ import path from "node:path";
 import { renderExport } from "../server/export";
 import * as plan from "../server/export-plan";
 import { newProject, type ExportOptions } from "../shared/project";
+import { initialWorkflow } from "../shared/workflow";
 const ffmpeg = createRequire(import.meta.url)("ffmpeg-static") as string;
 const options: ExportOptions = {
   format: "sequence",
@@ -119,6 +120,20 @@ it("selects direct Three.js capture only with explicit hardware graphics and lim
   expect(plan.preferDirectCanvas(project, video)).toBe(false);
   expect(plan.preferDirectCanvas(project, video, "software")).toBe(false);
   expect(plan.preferDirectCanvas(project, video, "angle")).toBe(true);
+  project.workflow = initialWorkflow(project);
+  project.workflow.scenes[0].visualContinuations = [{
+    id: crypto.randomUUID(),
+    start: 1,
+    duration: 1,
+    html: "<div>Continuation</div>",
+    css: "",
+    js: "",
+  }];
+  expect(plan.preferDirectCanvas(project, video, "angle")).toBe(false);
+  project.workflow = undefined;
+  project.html = '<iframe srcdoc=""></iframe><canvas></canvas>';
+  expect(plan.preferDirectCanvas(project, video, "angle")).toBe(false);
+  project.html = '<div><canvas width="3840" height="2160"></canvas></div>';
   expect(
     plan.renderWorkerCount(project, video, { rawCanvas: true, gpu: "angle" }),
   ).toBe(1);
