@@ -15,7 +15,10 @@ import {
   Cat,
   Clapperboard,
   Package,
+  AudioLines,
 } from "lucide-react";
+import { BgmPromptBuilder } from "./BgmPromptBuilder";
+import { SfxPromptBuilder } from "./SfxPromptBuilder";
 import { useProjectState, useStudio } from "./store";
 import { assignLegacyClip, clipFields, directionDetails, legacyClipPending, saveClipDraft } from "../shared/clip-prompt";
 import { sceneOffset } from "../shared/workflow";
@@ -175,6 +178,8 @@ export function PromptTemplates({
         "mascot",
         "direction",
         "output",
+        "music",
+        "sfx",
       ].includes(saved ?? "")
         ? saved!
         : "brief";
@@ -377,15 +382,15 @@ export function PromptTemplates({
     </section>
   );
   return (
-    <section className="prompt-templates" aria-label="Prompt templates">
+    <section className={`prompt-templates${activeSection === "music" ? " prompt-music-active" : activeSection === "sfx" ? " prompt-sfx-active" : ""}`} aria-label="Prompt templates">
       <div className="prompt-heading">
         <div>
-          <h3 title="Describe your scene, then copy the prompt and download its task ZIP.">
-            <Sparkles size={17} /> Prompt builder
+          <h3 title={activeSection === "music" || activeSection === "sfx" ? "Create full-timeline audio prompts." : "Describe your scene, then copy the prompt and download its task ZIP."}>
+            {activeSection === "music" ? <Music size={17} /> : activeSection === "sfx" ? <AudioLines size={17} /> : <Sparkles size={17} />} {activeSection === "music" ? "Music prompt builder" : activeSection === "sfx" ? "SFX prompt builder" : "Prompt builder"}
           </h3>
-          <p>Active clip · {clipName}</p>
+          <p>{activeSection === "music" || activeSection === "sfx" ? `Full timeline · ${(project.workflow?.scenes.reduce((total, scene) => total + scene.duration, 0) ?? project.settings.duration).toFixed(1)} sec` : `Active clip · ${clipName}`}</p>
         </div>
-        <button
+        {activeSection !== "music" && activeSection !== "sfx" && <button
           title="Reset active clip fields"
           aria-label="Reset active clip fields"
           onClick={() => {
@@ -396,7 +401,7 @@ export function PromptTemplates({
           }}
         >
           <RotateCcw size={16} />
-        </button>
+        </button>}
         {onClose && (
           <button
             aria-label="Close prompt builder"
@@ -418,6 +423,8 @@ export function PromptTemplates({
           ["mascot", "Mascot"],
           ["direction", "Direction"],
           ["output", "Output"],
+          ["music", "Music"],
+          ["sfx", "SFX"],
         ].map(([id, label]) => (
           <button
             type="button"
@@ -436,6 +443,8 @@ export function PromptTemplates({
                 "mascot",
                 "direction",
                 "output",
+                "music",
+                "sfx",
               ];
               const index = ids.indexOf(id);
               const next =
@@ -464,6 +473,10 @@ export function PromptTemplates({
               <Cat size={17} />
             ) : id === "direction" ? (
               <Clapperboard size={17} />
+            ) : id === "music" ? (
+              <AudioLines size={17} />
+            ) : id === "sfx" ? (
+              <AudioLines size={17} />
             ) : (
               <Code2 size={17} />
             )}
@@ -824,6 +837,14 @@ export function PromptTemplates({
               readOnly
             />
           </details>
+        </div>
+        <div className="prompt-tab-panel" role="tabpanel" id="prompt-panel-music"
+          aria-labelledby="prompt-tab-music" hidden={activeSection !== "music"}>
+          <BgmPromptBuilder project={project} />
+        </div>
+        <div className="prompt-tab-panel" role="tabpanel" id="prompt-panel-sfx"
+          aria-labelledby="prompt-tab-sfx" hidden={activeSection !== "sfx"}>
+          <SfxPromptBuilder project={project} />
         </div>
       </div>
       <div className="prompt-actions">

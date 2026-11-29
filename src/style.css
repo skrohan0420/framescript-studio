@@ -3573,3 +3573,38 @@ button.audio-cut-deleted:hover { background-color: #e65d6e55; }
 
 .prompt-context-summary { grid-column: 1 / -1; display: grid; gap: 3px; overflow-wrap: anywhere; }
 .prompt-context-summary small { font-size: 11px; }
+
+/* Full timeline music prompt workflow */
+.bgm-builder { gap: 18px; }
+.bgm-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 2px 0 16px; border-bottom: 1px solid var(--subtle-border); }
+.bgm-heading > div { min-width: 0; }
+.bgm-eyebrow { color: var(--accent); font-size: 9px; font-weight: 700; letter-spacing: .12em; }
+.bgm-heading h2 { display: flex; align-items: center; gap: 8px; margin: 5px 0; font-size: 17px; font-weight: 650; }
+.bgm-heading h2 svg { color: var(--audio-music-tone); }
+.bgm-heading p, .bgm-step-title p { margin: 0; color: var(--secondary); font-size: 11px; line-height: 1.5; }
+.bgm-duration { flex: 0 0 auto; padding: 6px 9px; border: 1px solid var(--subtle-border); border-radius: 20px; color: var(--secondary); font-size: 10px; font-variant-numeric: tabular-nums; }
+.bgm-step { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 14px; border: 1px solid var(--subtle-border); border-radius: 9px; background: var(--surface); }
+.bgm-step-title { display: flex; align-items: center; gap: 10px; }
+.bgm-step-title > span { display: grid; flex: 0 0 24px; width: 24px; height: 24px; place-items: center; border-radius: 50%; background: var(--accent-wash); color: var(--accent); font-size: 11px; font-weight: 700; }
+.bgm-step-title > div { min-width: 0; flex: 1; }
+.bgm-step-title h3 { margin: 0 0 3px; font-size: 12px; font-weight: 650; }
+.bgm-field-label { color: var(--secondary); font-size: 10px; font-weight: 600; }
+.bgm-builder .field { gap: 6px; }
+.bgm-builder textarea { min-height: 0; resize: vertical; line-height: 1.55; }
+.bgm-context-hint { margin: 0; padding: 9px 10px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 6px; background: var(--accent-wash); color: var(--secondary); font-size: 10px; line-height: 1.5; }
+.bgm-text-button { padding: 5px 9px; border: 1px solid var(--subtle-border); border-radius: 6px; background: var(--raised); color: var(--secondary); font-size: 10px; }
+.bgm-primary-button { display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; gap: 8px; min-height: 36px; padding: 8px 13px; border: 1px solid var(--accent); border-radius: 7px; background: var(--accent-wash); color: var(--accent); font-size: 11px; font-weight: 650; cursor: pointer; }
+.bgm-primary-button:hover { filter: brightness(1.12); }
+.bgm-options { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; }
+.bgm-options legend { margin-bottom: 2px; color: var(--secondary); font-size: 10px; font-weight: 600; }
+.bgm-option { display: flex; align-items: flex-start; gap: 9px; padding: 10px; border: 1px solid var(--subtle-border); border-radius: 7px; background: var(--raised); cursor: pointer; }
+.bgm-option.is-selected { border-color: var(--accent); background: var(--accent-wash); }
+.bgm-option input { margin-top: 2px; accent-color: var(--accent); }
+.bgm-option > span { display: grid; min-width: 0; gap: 4px; }
+.bgm-option strong { font-size: 11px; font-weight: 650; }
+.bgm-option small { display: -webkit-box; overflow: hidden; color: var(--secondary); font-size: 10px; line-height: 1.45; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.bgm-final { border-color: color-mix(in srgb, var(--accent) 40%, var(--subtle-border)); }
+.bgm-copy-status { min-height: 14px; color: var(--audio-music-tone); font-size: 10px; }
+@media(max-width:650px) { .bgm-heading h2 { font-size: 15px; } .bgm-step { padding: 11px; } .bgm-heading p { max-width: 30ch; } }
+.prompt-music-active .prompt-actions { display: none; }
+.prompt-sfx-active .prompt-actions { display: none; }
