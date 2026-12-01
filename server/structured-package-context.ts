@@ -15,6 +15,7 @@ import {
   type StructuredEditScene,
 } from "../shared/structured-star";
 import { renderExport } from "./export";
+import { referenceImageSize } from "./reference-image-size";
 
 type PackageFile = { path: string; content: string | Buffer };
 
@@ -89,6 +90,7 @@ export async function renderPackageCapture(
   const destination = path.join(root, file);
   const base = newProject();
   const { width, height, fps } = scene;
+  const imageSize = referenceImageSize(width, height);
   const duration = scene.durationFrames / fps;
   await fs.mkdir(path.dirname(destination), { recursive: true });
   await renderExport(
@@ -99,8 +101,8 @@ export async function renderPackageCapture(
     },
     {
       format: "png",
-      width,
-      height,
+      width: imageSize.width,
+      height: imageSize.height,
       fps,
       duration,
       time: frame / fps,

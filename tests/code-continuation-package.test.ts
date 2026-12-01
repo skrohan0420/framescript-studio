@@ -65,13 +65,13 @@ it.each([
   { duration: 2, fps: 30, sourceOffset: 0.25 },
   { duration: 0.1, fps: 1, sourceOffset: 600 },
 ])(
-  "packages motion references with the original source clock ($fps fps)",
+  "packages one 1080p handoff image with the original source clock ($fps fps)",
   async ({ duration, fps, sourceOffset }) => {
     const project = newProject();
     const input = codeContinuationInputSchema.parse({
       source: { html: project.html, css: project.css, js: project.js },
       title: "Continuation",
-      settings: { ...project.settings, duration, fps },
+      settings: { ...project.settings, duration, fps, width: 3840, height: 2160 },
       assets: [],
       sourceOffset,
       handoff: 20 + duration,
@@ -117,6 +117,8 @@ it.each([
         tuning,
       ) => {
         expect(options.format).toBe("sequence");
+        expect(options.width).toBe(1920);
+        expect(options.height).toBe(1080);
         expect(capturedProject.workflow?.scenes[0].sourceOffset).toBe(
           sourceOffset,
         );
@@ -147,26 +149,23 @@ it.each([
         path.join(directory, "extension.zip"),
       );
       const [, files] = vi.mocked(archiveGenerateFiles).mock.calls[0];
-      const motion = JSON.parse(
+      const handoff = JSON.parse(
         String(
-          files.find((file) => file.path === "references/motion.json")!.content,
+          files.find((file) => file.path === "references/handoff.json")!.content,
         ),
       );
-      expect(motion.sourceTimeAtHandoff).toBe(sourceOffset + duration);
-      expect(motion.frames.length).toBeGreaterThanOrEqual(1);
-      expect(motion.frames.length).toBeLessThanOrEqual(6);
-      expect(motion.frames.at(-1)).toEqual({
+      expect(handoff.sourceTimeAtHandoff).toBe(sourceOffset + duration);
+      expect(handoff.width).toBe(1920);
+      expect(handoff.height).toBe(1080);
+      expect(handoff.sourceWidth).toBe(3840);
+      expect(handoff.sourceHeight).toBe(2160);
+      expect(handoff.frame).toEqual({
         path: "references/handoff.png",
         time: input.lastFrameTime,
         sourceTime: sourceOffset + input.lastFrameTime,
       });
-      for (const frame of motion.frames) {
-        expect(frame.time).toBeGreaterThanOrEqual(0);
-        expect(frame.time).toBeLessThan(duration);
-        expect(
-          String(files.find((file) => file.path === frame.path)!.content),
-        ).toBe(String(frame.sourceTime));
-      }
+      expect(files.filter((file) => /references\/motion-\d+\.png/.test(file.path))).toHaveLength(0);
+      expect(String(files.find((file) => file.path === "references/handoff.png")!.content)).toBe(String(handoff.frame.sourceTime));
       expect(prompt).toContain(`source time ${sourceOffset + duration} + t`);
       expect(
         String(files.find((file) => file.path === "TASK.md")!.content),

@@ -136,13 +136,12 @@ test("extends a code visual at its handoff without shifting or replacing narrati
     "TASK.md",
     "source/previous.js",
     "references/handoff.png",
-    "references/motion-1.png",
-    "references/motion-5.png",
-    "references/motion.json",
+    "references/handoff.json",
     "context/inherited.json",
     "context/narration.srt",
   ])
     expect(bytes.includes(Buffer.from(name))).toBe(true);
+  expect(bytes.includes(Buffer.from("references/motion-"))).toBe(false);
   await expect(page.locator(".status-bar .status-notice")).toContainText(
     "Extension prompt copied",
   );

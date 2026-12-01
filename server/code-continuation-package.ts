@@ -15,6 +15,7 @@ import {
   packageReferences,
 } from "./structured-package-context";
 import { renderExport } from "./export";
+import { referenceImageSize } from "./reference-image-size";
 
 export async function writeCodeContinuationPackage(
   input: CodeContinuationInput,
@@ -25,30 +26,17 @@ export async function writeCodeContinuationPackage(
   );
   try {
     const capture = path.join(root, "frames");
-    const step =
-      Math.max(1, Math.round(input.settings.fps / 10)) / input.settings.fps;
-    const frameCount = Math.min(
-      6,
-      Math.floor(input.lastFrameTime / step + 1e-9) + 1,
+    const frames = [
+      {
+        path: "references/handoff.png",
+        time: input.lastFrameTime,
+        sourceTime: input.sourceOffset + input.lastFrameTime,
+      },
+    ];
+    const imageSize = referenceImageSize(
+      input.settings.width,
+      input.settings.height,
     );
-    const firstFrameTime = Math.max(
-      0,
-      input.lastFrameTime - (frameCount - 1) * step,
-    );
-    const frames = Array.from({ length: frameCount }, (_, index) => {
-      const time =
-        index === frameCount - 1
-          ? input.lastFrameTime
-          : firstFrameTime + index * step;
-      return {
-        path:
-          index === frameCount - 1
-            ? "references/handoff.png"
-            : `references/motion-${index + 1}.png`,
-        time,
-        sourceTime: input.sourceOffset + time,
-      };
-    });
     const project = {
       ...newProject(),
       ...input.source,
@@ -71,10 +59,10 @@ export async function writeCodeContinuationPackage(
       { ...project, workflow },
       {
         format: "sequence",
-        width: input.settings.width,
-        height: input.settings.height,
+        width: imageSize.width,
+        height: imageSize.height,
         fps: 10,
-        duration: frameCount / 10,
+        duration: 0.1,
         time: 0,
         speed: 1,
         quality: 0,
@@ -87,7 +75,7 @@ export async function writeCodeContinuationPackage(
       AbortSignal.timeout(60_000),
       () => {},
       chrome,
-      { workers: 1, sequenceTimes: frames.map((frame) => frame.time) },
+      { workers: 1, sequenceTimes: [input.lastFrameTime] },
     );
     const prompt = input.purpose === "director"
       ? buildContinuationDirectorPrompt(input)
@@ -108,25 +96,27 @@ export async function writeCodeContinuationPackage(
       ...(await Promise.all(
         frames.map(async (frame, index) => ({
           path: frame.path,
-          role: index === frameCount - 1 ? "handoff" : "motion-reference",
+          role: "handoff",
           content: await fs.readFile(
             path.join(capture, `frame-${String(index).padStart(6, "0")}.png`),
           ),
         })),
       )),
       {
-        path: "references/motion.json",
-        role: "motion-timing",
+        path: "references/handoff.json",
+        role: "handoff-timing",
         content: JSON.stringify(
           {
-            frames,
+            frame: frames[0],
             fps: input.settings.fps,
             sourceOffset: input.sourceOffset,
             previousDuration: input.settings.duration,
             sourceTimeAtHandoff: input.sourceOffset + input.settings.duration,
             timelineHandoff: input.timelineHandoff,
-            width: input.settings.width,
-            height: input.settings.height,
+            width: imageSize.width,
+            height: imageSize.height,
+            sourceWidth: input.settings.width,
+            sourceHeight: input.settings.height,
             background: input.settings.background,
           },
           null,
