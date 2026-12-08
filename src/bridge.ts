@@ -1,5 +1,8 @@
 import { projectSchema } from "../shared/project";
-import { assertProjectSize } from "../shared/project-size";
+import {
+  assertProjectSize,
+  MAX_PROJECT_TRANSFER_BYTES,
+} from "../shared/project-size";
 import { retainAudioSources } from "../shared/audio-library";
 import type { RpcName, RpcArgs, RpcResults } from "../shared/rpc";
 import type { Project, ExportOptions } from "../shared/project";
@@ -164,7 +167,7 @@ async function call(name: RpcName, ...args: any[]) {
             resolve(null);
             return;
           }
-          if (file.size > 100_000_000) throw Error("Project exceeds 100 MB");
+          if (file.size > MAX_PROJECT_TRANSFER_BYTES) throw Error("Project exceeds 4.25 GB");
           const p = retainAudioSources(
             projectSchema.parse(JSON.parse(await file.text())),
           );

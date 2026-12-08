@@ -50,7 +50,7 @@ it("rejects a repeated-media addition over the limit without changing project or
     .change({
       audio: [...p.audio, { ...clip, id: "6" }, { ...clip, id: "7" }],
     });
-  expect(useStudio.getState().error).toContain("90 MB");
+  expect(useStudio.getState().error).toContain("4 GB");
   expect(useStudio.getState().project).toBe(before.project);
   expect(useStudio.getState().past).toBe(before.past);
   useStudio.getState().change({ name: "Still editable" });

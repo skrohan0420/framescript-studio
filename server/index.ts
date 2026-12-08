@@ -28,6 +28,7 @@ import { writeExtendPackage } from "./structured-extend-package";
 import type { ExtendTask } from "../shared/structured-extend";
 import type { GenerateRequest } from "../shared/structured-generate";
 import { projectSchema, exportSchema } from "../shared/project";
+import { MAX_PROJECT_TRANSFER_BYTES } from "../shared/project-size";
 import { documentFor } from "../shared/runtime";
 import { atomicWrite, saveProject, loadProject } from "./storage";
 import { models, generate, type AIConfig } from "./ai";
@@ -153,7 +154,7 @@ async function body(req: IncomingMessage) {
   const chunks: Buffer[] = [];
   for await (const chunk of req) {
     bytes += chunk.length;
-    if (bytes > 100_000_000) throw Error("Request exceeds 100 MB");
+    if (bytes > MAX_PROJECT_TRANSFER_BYTES) throw Error("Request exceeds 4.25 GB");
     chunks.push(chunk);
   }
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));

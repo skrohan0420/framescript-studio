@@ -1,7 +1,8 @@
 import type { Project } from "./project";
 
-// Leave headroom for RPC arguments, editor metadata and Unicode escaping.
-export const MAX_PROJECT_BYTES = 90_000_000;
+// Leave 250 MB of headroom for RPC arguments, editor metadata and JSON encoding.
+export const MAX_PROJECT_BYTES = 4_000_000_000;
+export const MAX_PROJECT_TRANSFER_BYTES = 4_250_000_000;
 
 export function projectBytes(project: Project): number {
   let mediaBytes = 0;
@@ -31,6 +32,6 @@ export function projectBytes(project: Project): number {
 export function assertProjectSize(project: Project) {
   if (projectBytes(project) > MAX_PROJECT_BYTES)
     throw Error(
-      "This change would exceed the 90 MB project limit. Remove unused media or use smaller recordings/images, then try again. Your previous project is preserved.",
+      "This change would exceed the 4 GB project limit. Remove unused media or use smaller recordings/images, then try again. Your previous project is preserved.",
     );
 }
