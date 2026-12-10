@@ -93,8 +93,14 @@ export const rpcSchemas = {
   projectRename: z.tuple([z.string().max(300), z.string().min(1).max(200)]),
   projectDuplicate: z.tuple([z.string().max(300)]),
   projectTrash: z.tuple([z.string().max(300)]),
+  projectTrashBulk: z.tuple([
+    z.array(z.string().max(300)).max(200).nullable(),
+  ]),
   projectRestore: z.tuple([z.string().max(300)]),
   projectDeleteForever: z.tuple([z.string().max(300)]),
+  projectDeleteForeverBulk: z.tuple([
+    z.array(z.string().max(300)).max(200).nullable(),
+  ]),
   recoveryList: empty,
   codeHistory: z.tuple([z.string().nullable()]),
   codeBaseline: z.tuple([z.string().nullable()]),
@@ -247,11 +253,13 @@ export interface RpcResults {
   projectRename: boolean;
   projectDuplicate: string;
   projectTrash: boolean;
+  projectTrashBulk: number;
   projectRestore: boolean;
   codeHistory: CodeVersion[];
   codeBaseline: CodeSnapshot | null;
   codeVersion: CodeSnapshot;
   projectDeleteForever: boolean;
+  projectDeleteForeverBulk: number;
   recoveryList: RecoveryVersion[];
   checkpoint: string | undefined;
   recoveryRestore: { project: Project; editor: WorkspaceEditor };

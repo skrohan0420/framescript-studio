@@ -502,6 +502,27 @@ export class StudioDatabase {
       this.db.run("UPDATE projects SET deleted=1 WHERE id=?", [id]),
     );
   }
+  projectIds(deleted: boolean) {
+    const result = this.db.exec(
+      "SELECT id FROM projects WHERE deleted=? ORDER BY updated DESC,id DESC",
+      [deleted ? 1 : 0],
+    );
+    return (result[0]?.values ?? []).map(([id]) => String(id));
+  }
+  trashProjects(ids: string[]) {
+    const uniqueIds = [...new Set(ids)];
+    this.transaction(() => {
+      for (const id of uniqueIds) {
+        const row = this.row("SELECT deleted FROM projects WHERE id=?", [id]);
+        if (!row || Number(row.deleted) !== 0)
+          throw Error("One or more projects are no longer in your project list.");
+        this.db.run("UPDATE projects SET deleted=1 WHERE id=?", [id]);
+      }
+      if (uniqueIds.includes(this.get("currentProject")))
+        this.writeValue("currentProject", null);
+    });
+    return uniqueIds.length;
+  }
   listProjects(deleted = false) {
     const statement = this.db.prepare(
       "SELECT id,payload,updated FROM projects WHERE deleted=? ORDER BY updated DESC,id DESC LIMIT 200",
@@ -552,6 +573,21 @@ export class StudioDatabase {
       if (this.get("currentProject") === id)
         this.writeValue("currentProject", null);
     });
+  }
+  deleteTrashedProjects(ids: string[]) {
+    const uniqueIds = [...new Set(ids)];
+    this.transaction(() => {
+      for (const id of uniqueIds) {
+        this.db.run("DELETE FROM projects WHERE id=? AND deleted=1", [id]);
+        if (!this.db.getRowsModified())
+          throw Error("One or more projects are no longer in Trash.");
+        this.db.run("DELETE FROM kv WHERE key=?", ["thumbnail:" + id]);
+        this.db.run("DELETE FROM code_versions WHERE project=?", [id]);
+        if (this.get("currentProject") === id)
+          this.writeValue("currentProject", null);
+      }
+    });
+    return uniqueIds.length;
   }
   duplicateProject(id: string, nextId: string) {
     const project = this.project(id);

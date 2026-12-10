@@ -99,8 +99,10 @@ const workspaceWrites = new Set([
   "projectRename",
   "projectDuplicate",
   "projectTrash",
+  "projectTrashBulk",
   "projectRestore",
   "projectDeleteForever",
+  "projectDeleteForeverBulk",
   "autosave",
   "newSession",
   "openRecent",
@@ -624,6 +626,17 @@ async function invoke(
       if (client.current === args[0]) client.current = undefined;
       return true;
     }
+    case "projectTrashBulk": {
+      const ids = [...new Set(args[0] ?? database.projectIds(false))];
+      if (!ids.length) return 0;
+      database.checkpoint("Before moving projects to Trash");
+      const count = database.trashProjects(ids);
+      const affected = new Set(ids);
+      for (const session of clients.values())
+        if (session.current && affected.has(session.current))
+          session.current = undefined;
+      return count;
+    }
     case "projectRestore":
       database.restoreProject(args[0]);
       return true;
@@ -634,6 +647,16 @@ async function invoke(
         if (session.current === id) session.current = undefined;
       }
       return true;
+    }
+    case "projectDeleteForeverBulk": {
+      const ids = [...new Set(args[0] ?? database.projectIds(true))];
+      if (!ids.length) return 0;
+      const count = database.deleteTrashedProjects(ids);
+      const affected = new Set(ids);
+      for (const session of clients.values())
+        if (session.current && affected.has(session.current))
+          session.current = undefined;
+      return count;
     }
     case "openRecent": {
       const file = args[0];

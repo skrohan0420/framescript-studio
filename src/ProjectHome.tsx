@@ -31,6 +31,11 @@ export type HomeProjectOptions = {
   duration: number;
   tool: string;
 };
+type BulkProjectAction =
+  | "trash-selected"
+  | "trash-all"
+  | "delete-selected"
+  | "delete-all";
 export function ProjectHome({
   workspace,
   onContinue,
@@ -55,7 +60,10 @@ export function ProjectHome({
     [list, setList] = useState(false),
     [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [status, setStatus] = useState("");
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set()),
+    [pendingBulk, setPendingBulk] = useState<BulkProjectAction | null>(null);
   const [create, setCreate] = useState(false),
     [name, setName] = useState("Untitled project"),
     [format, setFormat] = useState("1920x1080"),
@@ -70,7 +78,12 @@ export function ProjectHome({
   const refresh = async () => {
     setLoading(true);
     try {
-      setProjects(await bridge.call("projectList", section === "trash"));
+      const next = await bridge.call("projectList", section === "trash");
+      setProjects(next);
+      const available = new Set(next.map((item) => item.id));
+      setSelectedIds(
+        (current) => new Set([...current].filter((id) => available.has(id))),
+      );
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -79,11 +92,14 @@ export function ProjectHome({
   };
   useEffect(() => {
     void refresh();
+    setSelectedIds(new Set());
+    setStatus("");
   }, [section]);
   const act = async (action: () => Promise<unknown>) => {
     if (busy) return;
     setBusy(true);
     setError("");
+    setStatus("");
     try {
       await action();
       await refresh();
@@ -98,6 +114,63 @@ export function ProjectHome({
     .sort((a, b) =>
       sort === "name" ? a.name.localeCompare(b.name) : b.updated - a.updated,
     );
+  const allShownSelected =
+    filtered.length > 0 && filtered.every((project) => selectedIds.has(project.id));
+  const toggleAllShown = (checked: boolean) => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      for (const project of filtered) {
+        if (checked) next.add(project.id);
+        else next.delete(project.id);
+      }
+      return next;
+    });
+  };
+  const toggleSelected = (id: string, checked: boolean) => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+  const confirmBulkAction = () => {
+    if (!pendingBulk) return;
+    const action = pendingBulk;
+    const ids = action.endsWith("all") ? null : [...selectedIds];
+    setPendingBulk(null);
+    void act(async () => {
+      const count = action.startsWith("trash")
+        ? await bridge.call("projectTrashBulk", ids)
+        : await bridge.call("projectDeleteForeverBulk", ids);
+      setSelectedIds(new Set());
+      setStatus(
+        action.startsWith("trash")
+          ? `${count} ${count === 1 ? "project" : "projects"} moved to Trash.`
+          : `${count} ${count === 1 ? "project" : "projects"} permanently deleted.`,
+      );
+    });
+  };
+  const openBulkAction = (action: BulkProjectAction) => {
+    returnFocus.current = document.activeElement as HTMLElement;
+    setPendingBulk(action);
+  };
+  const bulkIsDeleteForever = pendingBulk?.startsWith("delete") ?? false;
+  const bulkIsAll = pendingBulk?.endsWith("all") ?? false;
+  const bulkTitle = bulkIsDeleteForever
+    ? bulkIsAll
+      ? "Delete all projects forever?"
+      : "Delete selected projects forever?"
+    : bulkIsAll
+      ? "Move all projects to Trash?"
+      : "Move selected projects to Trash?";
+  const bulkDescription = bulkIsDeleteForever
+    ? bulkIsAll
+      ? "Every project in Trash will be permanently removed. This action can’t be undone."
+      : `${selectedIds.size} selected ${selectedIds.size === 1 ? "project" : "projects"} will be permanently removed from Trash. This action can’t be undone.`
+    : bulkIsAll
+      ? "Every saved project will move to Trash. You can restore projects from Trash until you delete them forever."
+      : `${selectedIds.size} selected ${selectedIds.size === 1 ? "project" : "projects"} will move to Trash. You can restore them later.`;
   const openCreate = (view = "code") => {
     returnFocus.current = document.activeElement as HTMLElement;
     setTool(view);
@@ -199,6 +272,7 @@ export function ProjectHome({
             </button>
           </div>
         )}
+        {status && <div className="home-bulk-status" role="status">{status}</div>}
         {section === "home" && (
           <>
             <button className="home-create-banner" onClick={() => openCreate()}>
@@ -258,7 +332,10 @@ export function ProjectHome({
                   aria-label="Search projects"
                   placeholder="Search projects"
                   value={search}
-                  onChange={(event) => setSearch(event.target.value)}
+                  onChange={(event) => {
+                    setSearch(event.target.value);
+                    setSelectedIds(new Set());
+                  }}
                 />
               </label>
               <select
@@ -278,6 +355,58 @@ export function ProjectHome({
               </button>
             </div>
           </div>
+          {!loading && projects.length > 0 && (
+            <div className="home-bulk-toolbar" aria-label="Bulk project actions">
+              <label className="home-select-shown">
+                <input
+                  type="checkbox"
+                  aria-label="Select all shown projects"
+                  checked={allShownSelected}
+                  disabled={!filtered.length || busy}
+                  onChange={(event) => toggleAllShown(event.target.checked)}
+                />
+                Select all shown
+              </label>
+              <span className="home-bulk-count" aria-live="polite">
+                {selectedIds.size} selected
+              </span>
+              <div className="home-bulk-buttons">
+                {section === "trash" ? (
+                  <>
+                    <button
+                      className="home-bulk-delete"
+                      disabled={!selectedIds.size || busy}
+                      onClick={() => openBulkAction("delete-selected")}
+                    >
+                      Delete selected forever
+                    </button>
+                    <button
+                      className="home-bulk-delete"
+                      disabled={!projects.length || busy}
+                      onClick={() => openBulkAction("delete-all")}
+                    >
+                      Delete all forever
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      disabled={!selectedIds.size || busy}
+                      onClick={() => openBulkAction("trash-selected")}
+                    >
+                      Move selected to Trash
+                    </button>
+                    <button
+                      disabled={!projects.length || busy}
+                      onClick={() => openBulkAction("trash-all")}
+                    >
+                      Move all to Trash
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
           {loading ? (
             <div className="home-empty">Loading your projects…</div>
           ) : !filtered.length ? (
@@ -306,7 +435,24 @@ export function ProjectHome({
           ) : (
             <div className={"home-project-grid " + (list ? "list" : "")}>
               {filtered.map((project, index) => (
-                <article key={project.id} className="home-project-card">
+                <article
+                  key={project.id}
+                  className={
+                    "home-project-card" +
+                    (selectedIds.has(project.id) ? " selected" : "")
+                  }
+                >
+                  <label className="home-project-select">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${project.name}`}
+                      checked={selectedIds.has(project.id)}
+                      disabled={busy}
+                      onChange={(event) =>
+                        toggleSelected(project.id, event.target.checked)
+                      }
+                    />
+                  </label>
                   <button
                     className={"home-project-cover poster-" + (index % 4)}
                     aria-label={`Open ${project.name}`}
@@ -560,6 +706,48 @@ export function ProjectHome({
                     }}
                   >
                     Delete forever
+                  </button>
+                </div>
+              </Dialog.Content>
+            </Dialog.Overlay>
+          </Dialog.Portal>
+        </Dialog.Root>
+      )}
+      {pendingBulk && (
+        <Dialog.Root
+          open
+          onOpenChange={(open) => !open && setPendingBulk(null)}
+        >
+          <Dialog.Portal>
+            <Dialog.Overlay className="home-modal-backdrop">
+              <Dialog.Content
+                className="home-modal home-delete-modal"
+                role="alertdialog"
+                onPointerDownOutside={(event) => event.preventDefault()}
+                onCloseAutoFocus={(event) => {
+                  event.preventDefault();
+                  returnFocus.current?.focus();
+                }}
+              >
+                <span className="home-delete-icon" aria-hidden="true">
+                  <Trash2 size={20} />
+                </span>
+                <Dialog.Title>{bulkTitle}</Dialog.Title>
+                <Dialog.Description>{bulkDescription}</Dialog.Description>
+                <div className="modal-actions">
+                  <Dialog.Close asChild>
+                    <button type="button">Cancel</button>
+                  </Dialog.Close>
+                  <button
+                    className={
+                      "primary" +
+                      (bulkIsDeleteForever ? " home-delete-confirm" : "")
+                    }
+                    type="button"
+                    disabled={busy}
+                    onClick={confirmBulkAction}
+                  >
+                    {bulkIsDeleteForever ? "Delete forever" : "Move to Trash"}
                   </button>
                 </div>
               </Dialog.Content>

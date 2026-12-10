@@ -240,6 +240,15 @@ button.audio-cut-deleted { color: var(--error); border-color: var(--error); back
 .home-project-info button, .home-project-heading h2, .home-project-tools > button { color: var(--text); }
 .home-search input, .home-project-tools select, .home-project-tools > button { color: var(--text); background: var(--input); border-color: var(--border); }
 .home-card-actions button { color: var(--secondary); }
+.home-bulk-toolbar { color: var(--secondary); background: var(--surface); border-color: var(--subtle-border); }
+.home-bulk-count { color: var(--text); }
+.home-bulk-buttons button { color: var(--text); background: var(--input); border-color: var(--border); }
+.home-bulk-buttons button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.home-bulk-buttons .home-bulk-delete { color: #ed9da5; background: color-mix(in srgb,#b42336 14%,var(--surface)); border-color: color-mix(in srgb,#b42336 45%,var(--border)); }
+.home-bulk-buttons .home-bulk-delete:hover:not(:disabled) { color: #ffd2d6; background: color-mix(in srgb,#b42336 25%,var(--surface)); border-color: #b42336; }
+.home-project-select { background: color-mix(in srgb,var(--surface) 92%,transparent); border-color: var(--border); }
+.home-project-card.selected { background: color-mix(in srgb,var(--accent) 7%,var(--surface)); border-color: var(--accent); }
+.home-bulk-status { color: var(--accent); }
 .home-empty, .home-modal { background: var(--surface); color: var(--secondary); border-color: var(--border); }
 .home-empty strong, .home-modal h2 { color: var(--text); }
 .home-modal p, .home-modal .field > span { color: var(--secondary); }
